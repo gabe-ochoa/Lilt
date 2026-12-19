@@ -1,0 +1,15 @@
+name: Feature request
+description: Describe a resource problem Lilt could make easier to diagnose.
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What were you trying to diagnose?
+      description: Explain what you do today and what you still have to guess.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What would a good result look like?
+      description: Include any tradeoffs around menu bar space, energy use or privacy.

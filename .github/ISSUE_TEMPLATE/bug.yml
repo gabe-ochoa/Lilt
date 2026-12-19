@@ -1,0 +1,28 @@
+name: Bug report
+description: Report a crash, unexpected reading or interaction problem.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: "Please remove usernames, process names, PIDs and private paths from screenshots and logs. For sensitive issues, see SECURITY.md."
+  - type: input
+    id: environment
+    attributes:
+      label: macOS version, Mac chip and Lilt version or commit
+      placeholder: macOS 15.5, M2, commit abc1234
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: Include the selected metric, time range and whether the panel was live or paused.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What did you expect and what happened?
+      description: For a measurement mismatch, include units, sampling interval and comparison tool.
+    validations:
+      required: true

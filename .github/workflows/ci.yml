@@ -1,0 +1,37 @@
+name: macOS
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Build, test and verify
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Record the toolchain
+        run: |
+          sw_vers
+          swift --version
+      - name: Run deterministic tests
+        run: make unit
+      - name: Build and check the packaged app
+        run: make verify
+      - name: Exercise the live collector
+        run: LILT_REQUIRE_NETTOP=1 make live
+      - name: Compile preview and idle measurement tools
+        run: make preview .build/idle
+      - name: Cross-compile for Intel
+        run: make intel
