@@ -187,7 +187,6 @@ struct Panel: View {
         .buttonStyle(SoftButton())
         .background(Color(red:0.055,green:0.067,blue:0.086).opacity(0.92))
         .background(.ultraThinMaterial)
-        .animation(reduceMotion ? nil : .easeInOut(duration:0.2), value:model.paused)
         .onMoveCommand { direction in
             guard direction == .left || direction == .right else { return }
             let all = model.history.frozen ?? model.history.frames
@@ -458,7 +457,6 @@ struct Panel: View {
                         }
                     }
                 }
-                .animation(model.paused && !reduceMotion ? .spring(response:0.35,dampingFraction:0.8) : nil,value:rows.map(\.key))
             }.frame(height:170).id(m.rawValue + String(hardware)).overlay {
                 if rows.isEmpty {
                     Text(emptyMessage)
