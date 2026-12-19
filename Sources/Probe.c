@@ -63,8 +63,6 @@ SystemStats systemStats(void) {
     struct xsw_usage swap;
     len = sizeof swap;
     if (!sysctlbyname("vm.swapusage", &swap, &len, NULL, 0)) s.swap = swap.xsu_used;
-    len = sizeof s.pressure;
-    sysctlbyname("kern.memorystatus_vm_pressure_level", &s.pressure, &len, NULL, 0);
     struct statfs fs;
     if (!statfs("/System/Volumes/Data", &fs) || !statfs("/", &fs)) {
         s.freeDisk = fs.f_bavail * fs.f_bsize;

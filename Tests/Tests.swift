@@ -89,8 +89,57 @@ import Foundation
         history.append(first)
         precondition(history.frames.count == 1)
         var cadence = Cadence()
-        let ticks = [false,false,false,false,false,true,true,false,false]
-        precondition(ticks.map { cadence.shouldCollect(panelOpen:$0) } == [true,true,false,true,false,true,true,true,false])
+        var reading = late
+        reading.thermal = .nominal
+        let quiet = Frame(reading, after: a)
+        precondition(cadence.delay(after: first, panelOpen: false) == 3)
+        precondition(cadence.delay(after: quiet, panelOpen: false) == 6)
+        precondition(cadence.delay(after: quiet, panelOpen: false) == 9)
+        precondition(cadence.delay(after: quiet, panelOpen: true) == 3)
+        for metric in [Metric.cpu, .network, .disk] {
+            var busy = quiet
+            busy.values[metric] = 7_000_000
+            precondition(cadence.delay(after: quiet, panelOpen: false) == 6)
+            precondition(cadence.delay(after: quiet, panelOpen: false) == 9)
+            precondition(cadence.delay(after: busy, panelOpen: false) == 6)
+        }
+        reading.thermal = .serious
+        let warm = Frame(reading, after: a)
+        precondition(cadence.delay(after: warm, panelOpen: false) == 6)
+        precondition(cadence.delay(after: warm, panelOpen: false) == 6)
+
+        // Compare the bounded selection against a full sort with frequent ties.
+        var many = a
+        many.tasks.removeAll()
+        for pid in 1...500 {
+            many.tasks[Identity(pid: Int32(pid), birth: 1)] = TaskReading(
+                name: "app-\(pid % 5)", cpu: 1, memory: UInt64(pid % 7), disk: initial)
+        }
+        let expected = many.tasks.keys.sorted { left, right in
+            if left.pid % 7 != right.pid % 7 { return left.pid % 7 > right.pid % 7 }
+            if left.pid % 5 != right.pid % 5 { return left.pid % 5 < right.pid % 5 }
+            return left.pid < right.pid
+        }
+        let ranked = Frame(many, after: nil).leaders[.memory] ?? []
+        precondition(ranked.compactMap(\.id) == Array(expected.prefix(20)))
+        for times in [Array(stride(from: 0, through: 60, by: 6)),
+                      Array(stride(from: 0, through: 300, by: 3)),
+                      [0,9,18,27,33,39,45,48,51,54,57,60], [0], [0,3], [0,3,3,6]] {
+            let layout = Timeline(times.map { Date(timeIntervalSince1970: Double($0)) }, bars: true)
+            for width in [72.0, 307.0, 342.0] {
+                var lastEnd = 0.0
+                for i in times.indices {
+                    let bar = layout.bar(at: i, width: width, small: width == 72)
+                    precondition(bar.width > 0 && bar.x >= lastEnd && bar.x + bar.width <= width)
+                    if i > 0 { precondition(bar.x - lastEnd <= (width == 72 ? 0.501 : 1.501)) }
+                    for x in [bar.x, bar.x + bar.width / 2, bar.x + bar.width] {
+                        precondition(layout.selection(x: x, width: width, peak: 1) == i)
+                    }
+                    lastEnd = bar.x + bar.width
+                }
+                precondition(width - lastEnd < 1)
+            }
+        }
         let mixed = Timeline([0,6,12,15,18].map { Date(timeIntervalSince1970:Double($0)) })
         precondition(mixed.selection(x:60,width:180,peak:nil) == 1)
         precondition(mixed.selection(x:149,width:180,peak:2) == 3)

@@ -56,6 +56,7 @@ struct Reading {
         defer { buffer.deallocate() }
         let count = taskStats(buffer, 8192, &visible)
         reading.visible = Int(visible)
+        reading.tasks.reserveCapacity(Int(count))
         for i in 0..<Int(count) {
             var t = buffer[i]
             let name = withUnsafeBytes(of: &t.name) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
@@ -166,8 +167,9 @@ struct Frame {
                 rates: device.counts.delta(old?.devices[key]?.counts).map { ($0 / dt, $1 / dt) })
         }
         let trafficDT = (now.trafficTime ?? now.time) - (old?.trafficTime ?? old?.time ?? now.time)
-        let processes = now.tasks.compactMap { key, task -> Row? in
-            guard Cadence.validInterval.contains(trafficDT), old?.tasks[key] != nil, let counters = now.traffic[key.pid],
+        let processes = tasks.compactMap { task -> Row? in
+            guard Cadence.validInterval.contains(trafficDT), let key = task.id,
+                  let counters = now.traffic[key.pid], old?.tasks[key] != nil,
                   let (down, up) = counters.delta(old?.traffic[key.pid]) else { return nil }
             return Row(name: task.name, id: key, cpu: nil, memory: 0, rates: (down / trafficDT, up / trafficDT))
         }
@@ -186,19 +188,37 @@ struct Frame {
     }
 
     private static func sum(_ rows: [Row]) -> (Double,Double)? {
-        let pairs = rows.compactMap(\.rates)
-        guard !pairs.isEmpty else { return nil }
-        return pairs.reduce((0,0)) { ($0.0 + $1.0, $0.1 + $1.1) }
+        var first = 0.0, second = 0.0, measured = false
+        for row in rows {
+            guard let rates = row.rates else { continue }
+            measured = true
+            first += rates.0
+            second += rates.1
+        }
+        return measured ? (first, second) : nil
     }
 
+    // Keep only the rows we can display, with stable ordering for ties.
     private static func rank(_ rows: [Row], by metric: Metric) -> [Row] {
-        let valid = rows.filter { $0.score(metric) != nil }
-        return Array(valid.sorted {
-            let x = $0.score(metric) ?? 0, y = $1.score(metric) ?? 0
-            if x != y { return x > y }
-            if $0.name != $1.name { return $0.name < $1.name }
-            return ($0.id?.pid ?? 0) < ($1.id?.pid ?? 0)
-        }.prefix(20))
+        var top: [Row] = []
+        top.reserveCapacity(min(20, rows.count))
+        for row in rows {
+            guard let score = row.score(metric) else { continue }
+            func precedes(_ other: Row) -> Bool {
+                let value = other.score(metric) ?? 0
+                if score != value { return score > value }
+                if row.name != other.name { return row.name < other.name }
+                return (row.id?.pid ?? 0) < (other.id?.pid ?? 0)
+            }
+            if top.count == 20 {
+                guard precedes(top[19]) else { continue }
+                top.removeLast()
+            }
+            var i = top.count
+            while i > 0 && precedes(top[i-1]) { i -= 1 }
+            top.insert(row, at: i)
+        }
+        return top
     }
 }
 
@@ -235,25 +255,49 @@ func cores(_ percent: Double?) -> String {
     return String(format:"%.2f",percent/100)
 }
 
-// Keep a three-second warm-up pair. Skip alternate ticks in the background.
+// Keep a fast baseline pair and recover promptly from missing readings.
+// Only stretch the interval after two quiet samples with the panel closed.
 struct Cadence {
     static let tick = 3
-    static let gapLimit = Double(tick * 5)
+    static let gapLimit = 15.0
     static let validInterval = 0.1..<gapLimit
-    private var skipNext = false
-    private var first = true
-    mutating func shouldCollect(panelOpen: Bool) -> Bool {
-        if first { first = false; return true }
-        let collect = panelOpen || !skipNext
-        skipNext = !panelOpen && collect
-        return collect
+    private var wasQuiet = false
+
+    mutating func delay(after frame: Frame, panelOpen: Bool) -> Int {
+        guard !panelOpen, let cpu = frame.values[.cpu] else {
+            wasQuiet = false
+            return Self.tick
+        }
+        let quiet = cpu < 30 && frame.thermal == .nominal
+            && (frame.values[.network] ?? 0) < 1_000_000
+            && max(frame.deviceTotal ?? 0, frame.values[.disk] ?? 0) < 5_000_000
+        defer { wasQuiet = quiet }
+        return quiet && wasQuiet ? 9 : 6
     }
 }
 
 struct Timeline {
     let positions: [Double]
+    // Each bar covers its sample interval. Early readings grow from the right
+    // so the very first observation doesn't fill the entire chart.
+    let barEdges: [Double]
 
-    init(_ dates: [Date]) {
+    init(_ dates: [Date], bars: Bool = false) {
+        if bars, !dates.isEmpty {
+            let intervals = zip(dates, dates.dropFirst()).map { max(0.1, $1.timeIntervalSince($0)) }
+            let first = intervals.first ?? Double(Cadence.tick)
+            let duration = first + intervals.reduce(0, +)
+            let span = max(duration, min(first, 6) * 8)
+            var edges = Array(repeating: 1.0, count: dates.count + 1)
+            for i in dates.indices.reversed() {
+                let seconds = i == 0 ? first : intervals[i - 1]
+                edges[i] = max(0, edges[i+1] - seconds / span)
+            }
+            barEdges = edges
+            positions = zip(edges, edges.dropFirst()).map { ($0 + $1) / 2 }
+            return
+        }
+        barEdges = []
         guard let first = dates.first, let last = dates.last, last > first else {
             positions = Array(repeating: 1, count: dates.count)
             return
@@ -264,11 +308,22 @@ struct Timeline {
 
     func selection(x: Double, width: Double, peak: Int?) -> Int {
         guard width > 0, !positions.isEmpty else { return 0 }
+        if !barEdges.isEmpty {
+            // Hit testing uses the drawn edges even at a cadence transition.
+            return barEdges.dropFirst().firstIndex { $0 * width > x }.map { $0 - 1 } ?? positions.count - 1
+        }
         if let peak, positions.indices.contains(peak) {
             let snap = min(6, spacing(at: peak) * width * 0.9)
             if abs(x - positions[peak]*width) <= snap { return peak }
         }
         return positions.indices.min { abs(positions[$0]*width-x) < abs(positions[$1]*width-x) } ?? 0
+    }
+
+    func bar(at i: Int, width: Double, small: Bool) -> (x: Double, width: Double) {
+        let start = barEdges[i] * width
+        let slot = (barEdges[i+1] - barEdges[i]) * width
+        let gap = min(small ? 0.5 : 1.5, slot * 0.16)
+        return (start + gap / 2, slot - gap)
     }
 
     func spacing(at i: Int) -> Double {

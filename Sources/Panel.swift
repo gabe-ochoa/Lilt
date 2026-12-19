@@ -71,27 +71,43 @@ struct Trace: View {
                     ctx.stroke(line, with:.color(.white.opacity(0.10)),lineWidth:0.7)
                 }
             }
-            if let layers {
+            if let layers, timeline.barEdges.count == layers.count + 1 {
                 let colors = Self.palette(color)
-                let peak = data.compactMap { $0 }.max()
-                let peakIndex = data.firstIndex(of: peak)
-                for (i,parts) in layers.enumerated() {
-                    let width = max(1, min(small ? 3 : 12, w * CGFloat(timeline.spacing(at: i)) * 0.78))
-                    let x = CGFloat(timeline.positions[i]) * w
-                    let dimmed = i > (selected ?? data.count)
-                    let opacity: Double = dimmed ? 0.32 : (selected == i ? 1 : 0.85)
+                let peak = small ? nil : data.compactMap { $0 }.max()
+                let peakIndex = peak.flatMap { data.firstIndex(of: $0) }
+                // Batch by layer and opacity instead of issuing a fill per segment.
+                var paths = Array(repeating: Path(), count: colors.count * 2)
+                var outline: CGRect?
+                var marker: CGRect?
+                for (i, parts) in layers.enumerated() {
+                    let bar = timeline.bar(at: i, width: Double(w), small: small)
+                    let x = CGFloat(bar.x), width = CGFloat(bar.width)
+                    let offset = i > (selected ?? data.count) ? colors.count : 0
                     var y = h
-                    for (j,value) in parts.enumerated() {
-                        let height = min(y,h*value/maximum)
+                    for (j, value) in parts.enumerated() where value > 0 {
+                        let height = min(y, h * CGFloat(value / maximum))
                         y -= height
-                        let rect = CGRect(x:x-width/2,y:y,width:width,height:height)
-                        ctx.fill(Path(roundedRect:rect,cornerRadius:min(1.5,height/2)),with:.color(colors[j].opacity(opacity)))
+                        let rect = CGRect(x: x, y: y, width: width, height: height)
+                        if small || width < 4 {
+                            paths[offset+j].addRect(rect)
+                        } else {
+                            let radius = min(1.5, height / 2)
+                            paths[offset+j].addRoundedRect(in: rect, cornerSize: CGSize(width: radius, height: radius))
+                        }
                     }
-                    if !small && selected == i {
-                        ctx.stroke(Path(roundedRect:CGRect(x:x-width/2-1,y:0,width:width+2,height:h),cornerRadius:2),with:.color(.white),lineWidth:1)
-                    } else if !small && i == peakIndex && peak != nil {
-                        ctx.fill(Path(ellipseIn:CGRect(x:x-2,y:y-6,width:4,height:4)),with:.color(color))
+                    if selected == i {
+                        outline = CGRect(x: x-0.5, y: 0, width: width+1, height: h)
+                    } else if i == peakIndex {
+                        marker = CGRect(x: x+width/2-2, y: y-6, width: 4, height: 4)
                     }
+                }
+                for (i, path) in paths.enumerated() where !path.isEmpty {
+                    let opacity = i >= colors.count ? 0.32 : 0.9
+                    ctx.fill(path, with: .color(colors[i % colors.count].opacity(opacity)))
+                }
+                if let marker { ctx.fill(Path(ellipseIn: marker), with: .color(color)) }
+                if let outline {
+                    ctx.stroke(Path(roundedRect: outline, cornerRadius: 2), with: .color(.white), lineWidth: 1)
                 }
                 return
             }
@@ -151,12 +167,14 @@ struct Panel: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     var shade: Color { model.paused ? Color(red:1,green:0.706,blue:0.33) : .mintInk }
     var body: some View {
+        let frames = model.shown
+        let timeline = Timeline(frames.map(\.date), bars: model.bars)
         VStack(spacing: 12) {
             header
             HStack(spacing: 8) {
-                ForEach(Metric.allCases,id: \.self) { metric in tile(metric) }
+                ForEach(Metric.allCases,id: \.self) { metric in tile(metric, frames: frames, timeline: timeline) }
             }
-            chart
+            chart(frames: frames, timeline: timeline)
             Divider()
             ranking
             Divider()
@@ -176,7 +194,7 @@ struct Panel: View {
             let current = model.paused ? model.history.index : all.count-1
             let next = current + (direction == .left ? -1 : 1)
             if next >= all.count { model.resume() }
-            else { model.history.inspect(max(all.count-model.shown.count,next)) }
+            else { model.inspect(max(all.count-frames.count,next)) }
         }
         .onExitCommand { if model.paused { model.resume() } else { model.close?() } }
         .environment(\.colorScheme,.dark)
@@ -224,8 +242,8 @@ struct Panel: View {
         }
     }
 
-    func tile(_ metric: Metric) -> some View {
-        let values = model.shown.map { model.value($0,metric) }
+    func tile(_ metric: Metric, frames: [Frame], timeline: Timeline) -> some View {
+        let values = frames.map { model.value($0,metric) }
         let active = metric == m
         return Button { model.metric = metric } label: {
             VStack(alignment:.leading,spacing:2) {
@@ -235,7 +253,7 @@ struct Panel: View {
                 }.font(.system(size:11,weight:.semibold))
                 Text(metric.format(model.value(f,metric))).font(.system(size:21,weight:.semibold,design:.rounded))
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.53).frame(height:24).contentTransition(.numericText())
-                Trace(timeline:Timeline(model.shown.map(\.date)),data:values,color:model.bars ? shade : metric.ink,maximum:metric.percent ? 100 : max(1,values.compactMap{$0}.max() ?? 0)*1.12,small:true,layers:stacks(model.shown,metric))
+                Trace(timeline:timeline,data:values,color:model.bars ? shade : metric.ink,maximum:metric.percent ? 100 : max(1,values.compactMap{$0}.max() ?? 0)*1.12,small:true,layers:stacks(frames,metric))
                     .frame(height:15)
             }
             .frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,8).padding(.vertical,6)
@@ -260,9 +278,7 @@ struct Panel: View {
         }.monospacedDigit()
     }
 
-    var chart: some View {
-        let frames = model.shown
-        let timeline = Timeline(frames.map(\.date))
+    func chart(frames: [Frame], timeline: Timeline) -> some View {
         let values = frames.map { model.value($0,m) }
         let peak = values.compactMap { $0 }.max()
         let selected = model.paused ? frames.firstIndex { $0.date == f?.date } : nil
@@ -437,7 +453,9 @@ struct Panel: View {
             ScrollView {
                 LazyVStack(spacing:0) {
                     ForEach(rows,id:\.key) { row in
-                        rowView(row)
+                        HoverRow { hovered in
+                            rowView(row, hovered: hovered)
+                        }
                     }
                 }
                 .animation(model.paused && !reduceMotion ? .spring(response:0.35,dampingFraction:0.8) : nil,value:rows.map(\.key))
@@ -450,7 +468,7 @@ struct Panel: View {
         }
     }
 
-    func rowView(_ row: Row) -> some View {
+    func rowView(_ row: Row, hovered: Bool) -> some View {
         let capacity: Double
         switch m {
         case .cpu: capacity = Double(ProcessInfo.processInfo.processorCount)*100
@@ -470,7 +488,7 @@ struct Panel: View {
                     }
                 }.frame(width:20,height:20).accessibilityHidden(true)
                 Text(row.name).lineLimit(1).truncationMode(.middle)
-                if let pid = row.id?.pid, model.hovered == row.key {
+                if let pid = row.id?.pid, hovered {
                     Text(String(pid)).font(.system(size:11)).foregroundStyle(Color.muted)
                 }
             }.padding(.leading,4).frame(maxWidth:.infinity,alignment:.leading)
@@ -490,10 +508,6 @@ struct Panel: View {
             }
         }
         .frame(height:34).contentShape(Rectangle())
-        .onHover { inside in
-            if inside { model.hovered = row.key }
-            else if model.hovered == row.key { model.hovered = nil }
-        }
         .help(row.name)
         .contextMenu {
             if let pid = row.id?.pid {
@@ -535,5 +549,21 @@ struct Panel: View {
                 }.padding(4)
             }
         }.foregroundStyle(Color.muted).font(.system(size:11))
+    }
+}
+
+// Isolate hover updates so moving across the list never rebuilds the charts.
+private struct HoverRow<Content: View>: View {
+    let content: (Bool) -> Content
+    private var hovered = State(initialValue: false)
+
+    init(@ViewBuilder content: @escaping (Bool) -> Content) {
+        self.content = content
+    }
+
+    var body: some View {
+        content(hovered.wrappedValue)
+            .contentShape(Rectangle())
+            .onHover { hovered.wrappedValue = $0 }
     }
 }

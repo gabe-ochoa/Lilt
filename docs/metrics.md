@@ -1,6 +1,8 @@
 # How Lilt measures activity
 
-Lilt samples on a serial background queue every three seconds with the panel open. After the first pair of samples it skips alternate ticks while closed, for a six-second background interval. Charts place readings by their timestamps. The first sample establishes a baseline. A dash means the reading is unavailable. A zero means a measured interval had no activity.
+Lilt samples every three seconds while open. With the panel closed, it takes an initial pair three seconds apart, then waits six seconds between samples. After two consecutive quiet readings, it waits nine seconds. Quiet means CPU below 30%, network traffic below 1 MB/s, disk activity below 5 MB/s and a normal thermal state. Longer intervals can smooth brief spikes. Opening the panel restores the three-second schedule.
+
+Line charts place readings by timestamp. Each stacked bar spans the interval ending at its timestamp. The first visible bar uses the next interval as an estimate. Drag anywhere inside a bar to inspect it. The first sample establishes a baseline. A dash means the reading is unavailable. A zero means a measured interval had no activity.
 
 The one-minute and five-minute views expand as samples arrive. A gap of at least 15 seconds or a backward clock adjustment starts a new history. Inspecting a point holds a copy of that window while new samples arrive. Closing the panel releases the held window. Quitting clears the history.
 

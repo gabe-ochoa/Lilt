@@ -7,18 +7,28 @@ final class Sampler: @unchecked Sendable {
     private var lastDate = Date.distantPast
     private var cadence = Cadence()
     private var panelOpen = false
+    private var lastStart = DispatchTime.now()
 
     func setPanelOpen(_ open: Bool) {
-        queue.async { self.panelOpen = open }
+        queue.async { [self] in
+            panelOpen = open
+            if open {
+                timer?.schedule(deadline: lastStart + .seconds(Cadence.tick), leeway: .milliseconds(100))
+            }
+        }
     }
 
     private var timer: DispatchSourceTimer?
     func start(_ deliver: @escaping @MainActor @Sendable (Frame) -> Void) {
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now(), repeating: .seconds(Cadence.tick), leeway: .milliseconds(200))
+        timer.schedule(deadline: .now())
         timer.setEventHandler { [weak self] in
             guard let self else { return }
-            guard cadence.shouldCollect(panelOpen: panelOpen) else { return }
+            lastStart = .now()
+            var delay = Cadence.tick
+            defer {
+                self.timer?.schedule(deadline: lastStart + .seconds(delay), leeway: .milliseconds(200))
+            }
             let traffic = Traffic.snapshot()
             let captured = ProcessInfo.processInfo.systemUptime
             var now = Reading.collect()
@@ -29,6 +39,7 @@ final class Sampler: @unchecked Sendable {
             let frame = Frame(now, after: Cadence.validInterval.contains(gap) ? previous : nil, date: date)
             lastDate = date
             previous = now
+            delay = cadence.delay(after: frame, panelOpen: panelOpen)
             DispatchQueue.main.async { deliver(frame) }
         }
         self.timer = timer
@@ -37,7 +48,18 @@ final class Sampler: @unchecked Sendable {
 }
 
 @MainActor final class Monitor: ObservableObject {
-    @Published var history = History()
+    var history = History()
+
+    func append(_ frame: Frame, visible: Bool) {
+        // History and the menu item keep advancing during rewind. The held
+        // panel only needs to render on a user action.
+        if visible && !paused { objectWillChange.send() }
+        history.append(frame)
+    }
+    func inspect(_ index: Int) {
+        objectWillChange.send()
+        history.inspect(index)
+    }
     @Published var metric = Metric.cpu
     @Published var span = 60
     @Published var bars = UserDefaults.standard.bool(forKey:"stackedBars") {
@@ -58,7 +80,6 @@ final class Sampler: @unchecked Sendable {
     @Published var message: String?
     var refresh: (() -> Void)?
     var close: (() -> Void)?
-    @Published var hovered: String?
     private var icons: [Identity:NSImage] = [:]
     private var missingIcons: Set<Identity> = []
     func icon(_ id: Identity, name:String) -> NSImage? {
@@ -77,10 +98,14 @@ final class Sampler: @unchecked Sendable {
             missingIcons.insert(id)
             return nil
         }
-        if icons.count >= 120 { icons.removeAll() }
+        if icons.count >= 32 { icons.removeAll(keepingCapacity: true) }
         icons[id] = image
         return image
         #endif
+    }
+    func releaseIcons() {
+        icons.removeAll()
+        missingIcons.removeAll()
     }
     var frame: Frame? { history.selected }
     var paused: Bool { history.frozen != nil }
@@ -91,9 +116,13 @@ final class Sampler: @unchecked Sendable {
     }
     func scrub(_ offset: Int) {
         let count = (history.frozen ?? history.frames).count
-        history.inspect(count - shown.count + offset)
+        inspect(count - shown.count + offset)
     }
-    func resume() { history.frozen = nil }
+    func resume() {
+        guard paused else { return }
+        objectWillChange.send()
+        history.frozen = nil
+    }
     func login() {
         do {
             let service = SMAppService.mainApp
@@ -155,7 +184,7 @@ final class Sampler: @unchecked Sendable {
         update()
         sampler.start { [weak self] frame in
             guard let self else { return }
-            model.history.append(frame)
+            model.append(frame, visible: popover.isShown)
             update()
         }
         if CommandLine.arguments.contains("--show") {
@@ -203,7 +232,7 @@ final class Sampler: @unchecked Sendable {
         sampler.setPanelOpen(false)
         model.resume()
         model.pinned = false
-        model.hovered = nil
+        model.releaseIcons()
         popover.contentViewController = nil
     }
 }

@@ -3,7 +3,7 @@
 
 typedef struct {
     uint64_t busy, kernel, idle, used, wired, compressed, total, swap, freeDisk, diskSize;
-    int pressure, battery, charging, plugged;
+    int battery, charging, plugged;
 } SystemStats;
 
 typedef struct {
