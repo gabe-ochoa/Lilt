@@ -76,8 +76,8 @@ struct Trace: View {
                 let peak = data.compactMap { $0 }.max()
                 let peakIndex = data.firstIndex(of: peak)
                 for (i,parts) in layers.enumerated() {
-                    let width = max(1,min(small ? 3 : 12,w * timeline.spacing(at:i)*0.78))
-                    let x = timeline.positions[i]*w
+                    let width = max(1, min(small ? 3 : 12, w * CGFloat(timeline.spacing(at: i)) * 0.78))
+                    let x = CGFloat(timeline.positions[i]) * w
                     let dimmed = i > (selected ?? data.count)
                     let opacity: Double = dimmed ? 0.32 : (selected == i ? 1 : 0.85)
                     var y = h
@@ -115,7 +115,7 @@ struct Trace: View {
             var peakPoint: CGPoint?
             for (i,v) in data.enumerated() {
                 guard let v else { drawRun(); line = Path(); first = nil; last = nil; continue }
-                let point = CGPoint(x:timeline.positions[i]*w,y:h*(1-min(1,v/maximum)))
+                let point = CGPoint(x: CGFloat(timeline.positions[i]) * w, y: h * CGFloat(1 - min(1, v / maximum)))
                 if let previous = last {
                     let mid = (point.x + previous.x)/2
                     line.addCurve(to:point,control1: .init(x:mid,y:previous.y),control2: .init(x:mid,y:point.y))
@@ -131,7 +131,7 @@ struct Trace: View {
                 ctx.stroke(ring,with:.color(color),lineWidth:1.5)
             }
             if let selected, data.count > 1 {
-                let x = timeline.positions[selected]*w
+                let x = CGFloat(timeline.positions[selected]) * w
                 ctx.fill(Path(CGRect(x:x,y:0,width:w-x,height:h)),with:.color(Color(red:0.06,green:0.07,blue:0.09).opacity(0.65)))
             }
             if !small, let p = dot {
