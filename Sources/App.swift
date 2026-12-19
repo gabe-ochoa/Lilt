@@ -5,12 +5,20 @@ final class Sampler: @unchecked Sendable {
     private let queue = DispatchQueue(label: "work.gabe.lilt.sampler", qos: .utility)
     private var previous: Reading?
     private var lastDate = Date.distantPast
+    private var cadence = Cadence()
+    private var panelOpen = false
+
+    func setPanelOpen(_ open: Bool) {
+        queue.async { self.panelOpen = open }
+    }
+
     private var timer: DispatchSourceTimer?
     func start(_ deliver: @escaping @MainActor @Sendable (Frame) -> Void) {
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now(), repeating: 3, leeway: .milliseconds(200))
+        timer.schedule(deadline: .now(), repeating: .seconds(Cadence.tick), leeway: .milliseconds(200))
         timer.setEventHandler { [weak self] in
             guard let self else { return }
+            guard cadence.shouldCollect(panelOpen: panelOpen) else { return }
             let traffic = Traffic.snapshot()
             let captured = ProcessInfo.processInfo.systemUptime
             var now = Reading.collect()
@@ -18,7 +26,7 @@ final class Sampler: @unchecked Sendable {
             now.trafficTime = captured
             let date = Date()
             let gap = date.timeIntervalSince(lastDate)
-            let frame = Frame(now, after: (0.1..<8).contains(gap) ? previous : nil, date: date)
+            let frame = Frame(now, after: Cadence.validInterval.contains(gap) ? previous : nil, date: date)
             lastDate = date
             previous = now
             DispatchQueue.main.async { deliver(frame) }
@@ -187,10 +195,12 @@ final class Sampler: @unchecked Sendable {
         popover.contentViewController = controller
         popover.contentSize = size
         NSApp.activate(ignoringOtherApps: true)
+        sampler.setPanelOpen(true)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
     }
     func popoverDidClose(_ notification: Notification) {
+        sampler.setPanelOpen(false)
         model.resume()
         model.pinned = false
         model.hovered = nil

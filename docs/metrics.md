@@ -1,8 +1,8 @@
 # How Lilt measures activity
 
-Lilt takes a sample about every three seconds on a serial background queue. The first sample establishes a baseline. A dash means the reading is unavailable. A zero means a measured interval had no activity.
+Lilt samples on a serial background queue every three seconds with the panel open. After the first pair of samples it skips alternate ticks while closed, for a six-second background interval. Charts place readings by their timestamps. The first sample establishes a baseline. A dash means the reading is unavailable. A zero means a measured interval had no activity.
 
-The one-minute and five-minute views expand as samples arrive. A long gap or backward clock adjustment starts a new history. Inspecting a point holds a copy of that window while new samples arrive. Closing the panel releases the held window. Quitting clears the history.
+The one-minute and five-minute views expand as samples arrive. A gap of at least 15 seconds or a backward clock adjustment starts a new history. Inspecting a point holds a copy of that window while new samples arrive. Closing the panel releases the held window. Quitting clears the history.
 
 | Metric | Chart and stacked layers | Ranking |
 | --- | --- | --- |

@@ -49,6 +49,7 @@ struct SoftButton: ButtonStyle {
 }
 
 struct Trace: View {
+    let timeline: Timeline
     let data: [Double?]
     let color: Color
     let maximum: Double
@@ -61,7 +62,6 @@ struct Trace: View {
             let margin: CGFloat = small ? 1 : 7
             ctx.translateBy(x:margin,y:margin)
             let w = max(0,size.width - 2*margin), h = max(0,size.height - 2*margin)
-            let step = w / CGFloat(max(1,data.count - 1))
             if !small {
                 for i in [0,2,4] {
                     let y = h * CGFloat(i) / 4
@@ -73,11 +73,11 @@ struct Trace: View {
             }
             if let layers {
                 let colors = Self.palette(color)
-                let width = max(1,min(small ? 3 : 12,step*0.78))
                 let peak = data.compactMap { $0 }.max()
                 let peakIndex = data.firstIndex(of: peak)
                 for (i,parts) in layers.enumerated() {
-                    let x = data.count == 1 ? w : CGFloat(i)*step
+                    let width = max(1,min(small ? 3 : 12,w * timeline.spacing(at:i)*0.78))
+                    let x = timeline.positions[i]*w
                     let dimmed = i > (selected ?? data.count)
                     let opacity: Double = dimmed ? 0.32 : (selected == i ? 1 : 0.85)
                     var y = h
@@ -115,7 +115,7 @@ struct Trace: View {
             var peakPoint: CGPoint?
             for (i,v) in data.enumerated() {
                 guard let v else { drawRun(); line = Path(); first = nil; last = nil; continue }
-                let point = CGPoint(x:data.count == 1 ? w : CGFloat(i)*step,y:h*(1-min(1,v/maximum)))
+                let point = CGPoint(x:timeline.positions[i]*w,y:h*(1-min(1,v/maximum)))
                 if let previous = last {
                     let mid = (point.x + previous.x)/2
                     line.addCurve(to:point,control1: .init(x:mid,y:previous.y),control2: .init(x:mid,y:point.y))
@@ -131,7 +131,7 @@ struct Trace: View {
                 ctx.stroke(ring,with:.color(color),lineWidth:1.5)
             }
             if let selected, data.count > 1 {
-                let x = CGFloat(selected)*step
+                let x = timeline.positions[selected]*w
                 ctx.fill(Path(CGRect(x:x,y:0,width:w-x,height:h)),with:.color(Color(red:0.06,green:0.07,blue:0.09).opacity(0.65)))
             }
             if !small, let p = dot {
@@ -235,7 +235,7 @@ struct Panel: View {
                 }.font(.system(size:11,weight:.semibold))
                 Text(metric.format(model.value(f,metric))).font(.system(size:21,weight:.semibold,design:.rounded))
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.53).frame(height:24).contentTransition(.numericText())
-                Trace(data:values,color:model.bars ? shade : metric.ink,maximum:metric.percent ? 100 : max(1,values.compactMap{$0}.max() ?? 0)*1.12,small:true,layers:stacks(model.shown,metric))
+                Trace(timeline:Timeline(model.shown.map(\.date)),data:values,color:model.bars ? shade : metric.ink,maximum:metric.percent ? 100 : max(1,values.compactMap{$0}.max() ?? 0)*1.12,small:true,layers:stacks(model.shown,metric))
                     .frame(height:15)
             }
             .frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,8).padding(.vertical,6)
@@ -262,6 +262,7 @@ struct Panel: View {
 
     var chart: some View {
         let frames = model.shown
+        let timeline = Timeline(frames.map(\.date))
         let values = frames.map { model.value($0,m) }
         let peak = values.compactMap { $0 }.max()
         let selected = model.paused ? frames.firstIndex { $0.date == f?.date } : nil
@@ -312,10 +313,10 @@ struct Panel: View {
                 }
             }.font(.system(size:11)).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.75)
             GeometryReader { geo in
-                Trace(data:values,color:shade,maximum:limit,selected:selected,layers:stacks(frames,m))
+                Trace(timeline:timeline,data:values,color:shade,maximum:limit,selected:selected,layers:stacks(frames,m))
                     .contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance:0).onChanged { action in
-                        let pick = selection(x:action.location.x-7,width:geo.size.width-14,count:frames.count,peak:peakIndex)
+                        let pick = timeline.selection(x:action.location.x-7,width:geo.size.width-14,peak:peakIndex)
                         if pick != selected {
                             if pick == peakIndex && !reduceMotion {
                                 NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime:.now)

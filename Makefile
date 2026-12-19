@@ -66,4 +66,4 @@ intel:
 	mkdir -p $(BUILD)
 	clang -target x86_64-apple-macos14.0 -Wall -Wextra -O2 -c Sources/Probe.c -o $(BUILD)/intel.o
 	swiftc -target x86_64-apple-macos14.0 -swift-version 5 -O -module-cache-path $(BUILD)/cache -import-objc-header Sources/Probe.h -framework IOKit Sources/*.swift $(BUILD)/intel.o -o $(BUILD)/Lilt-intel
-	lipo -verify_arch x86_64 $(BUILD)/Lilt-intel
+	lipo $(BUILD)/Lilt-intel -verify_arch x86_64

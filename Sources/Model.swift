@@ -136,7 +136,7 @@ struct Frame {
         thermal = now.thermal
         coverage = now.visible <= 0 ? "Process list unavailable" : "\(now.tasks.count) of \(now.visible) processes visible"
         let dt = now.time - (previous?.time ?? now.time)
-        let old = dt >= 0.1 && dt < 8 ? previous : nil
+        let old = Cadence.validInterval.contains(dt) ? previous : nil
         if system.total > 0 {
             values[.memory] = min(100, 100 * Double(system.used) / Double(system.total))
         }
@@ -167,7 +167,7 @@ struct Frame {
         }
         let trafficDT = (now.trafficTime ?? now.time) - (old?.trafficTime ?? old?.time ?? now.time)
         let processes = now.tasks.compactMap { key, task -> Row? in
-            guard (0.1..<8).contains(trafficDT), old?.tasks[key] != nil, let counters = now.traffic[key.pid],
+            guard Cadence.validInterval.contains(trafficDT), old?.tasks[key] != nil, let counters = now.traffic[key.pid],
                   let (down, up) = counters.delta(old?.traffic[key.pid]) else { return nil }
             return Row(name: task.name, id: key, cpu: nil, memory: 0, rates: (down / trafficDT, up / trafficDT))
         }
@@ -208,7 +208,7 @@ struct History {
     var index = 0
     var selected: Frame? { if let frozen { frozen[index] } else { frames.last } }
     mutating func append(_ frame: Frame) {
-        if let last = frames.last, !(0...8).contains(frame.date.timeIntervalSince(last.date)) {
+        if let last = frames.last, !(0..<Cadence.gapLimit).contains(frame.date.timeIntervalSince(last.date)) {
             frames.removeAll()
         }
         frames.append(frame)
@@ -235,9 +235,45 @@ func cores(_ percent: Double?) -> String {
     return String(format:"%.2f",percent/100)
 }
 
-func selection(x: Double,width: Double,count: Int,peak: Int?) -> Int {
-    guard count > 1, width > 0 else { return 0 }
-    let step = width / Double(count-1)
-    if let peak, abs(Double(peak)*step - x) <= min(6,step*0.9) { return peak }
-    return min(count-1,max(0,Int((x/step).rounded())))
+// Keep a three-second warm-up pair. Skip alternate ticks in the background.
+struct Cadence {
+    static let tick = 3
+    static let gapLimit = Double(tick * 5)
+    static let validInterval = 0.1..<gapLimit
+    private var skipNext = false
+    private var first = true
+    mutating func shouldCollect(panelOpen: Bool) -> Bool {
+        if first { first = false; return true }
+        let collect = panelOpen || !skipNext
+        skipNext = !panelOpen && collect
+        return collect
+    }
+}
+
+struct Timeline {
+    let positions: [Double]
+
+    init(_ dates: [Date]) {
+        guard let first = dates.first, let last = dates.last, last > first else {
+            positions = Array(repeating: 1, count: dates.count)
+            return
+        }
+        let duration = last.timeIntervalSince(first)
+        positions = dates.map { $0.timeIntervalSince(first) / duration }
+    }
+
+    func selection(x: Double, width: Double, peak: Int?) -> Int {
+        guard width > 0, !positions.isEmpty else { return 0 }
+        if let peak, positions.indices.contains(peak) {
+            let snap = min(6, spacing(at: peak) * width * 0.9)
+            if abs(x - positions[peak]*width) <= snap { return peak }
+        }
+        return positions.indices.min { abs(positions[$0]*width-x) < abs(positions[$1]*width-x) } ?? 0
+    }
+
+    func spacing(at i: Int) -> Double {
+        let left = i > 0 ? positions[i] - positions[i-1] : 1
+        let right = i+1 < positions.count ? positions[i+1] - positions[i] : 1
+        return min(left,right)
+    }
 }

@@ -54,12 +54,22 @@ import Foundation
         reset.traffic[7] = Counts(first:0,second:0)
         reset.devices[5] = Device(label:"disk0",counts:Counts(first:0,second:0))
         precondition(Frame(reset,after:a).networkTasks.isEmpty && Frame(reset,after:a).deviceTotal == nil)
+        var late = b
+        late.time = 19
+        let afterDelay = Frame(late, after:a)
+        precondition(afterDelay.values[.cpu] == 25 && afterDelay.taskTraffic != nil)
+        var delayedHistory = History()
+        delayedHistory.append(Frame(a, after:nil, date:Date(timeIntervalSince1970:10)))
+        delayedHistory.append(Frame(late, after:a, date:Date(timeIntervalSince1970:19)))
+        precondition(delayedHistory.frames.count == 2)
+        delayedHistory.append(Frame(late, after:nil, date:Date(timeIntervalSince1970:34)))
+        precondition(delayedHistory.frames.count == 1)
         b.tasks = [Identity(pid:7,birth:2):end]
         b.links["en0"] = Counts(first:0,second:10)
         let reuse = Frame(b,after:a)
         precondition(reuse.networkTasks.isEmpty)
         precondition(reuse.leaders[.cpu]?.isEmpty == true && reuse.values[.disk] == nil && reuse.values[.network] == nil)
-        b.time = 20
+        b.time = 25
         precondition(Frame(b,after:a).values == [.memory:75])
         var c = b
         c.time += 2
@@ -78,11 +88,18 @@ import Foundation
         precondition(history.frames.count == 1)
         history.append(first)
         precondition(history.frames.count == 1)
-        precondition(selection(x:35,width:100,count:6,peak:2) == 2)
-        precondition(selection(x:29,width:100,count:6,peak:2) == 1)
-        precondition(selection(x:-4,width:100,count:6,peak:2) == 0)
-        precondition(selection(x:120,width:100,count:6,peak:2) == 5)
-        precondition(selection(x:1,width:0,count:0,peak:nil) == 0)
+        var cadence = Cadence()
+        let ticks = [false,false,false,false,false,true,true,false,false]
+        precondition(ticks.map { cadence.shouldCollect(panelOpen:$0) } == [true,true,false,true,false,true,true,true,false])
+        let mixed = Timeline([0,6,12,15,18].map { Date(timeIntervalSince1970:Double($0)) })
+        precondition(mixed.selection(x:60,width:180,peak:nil) == 1)
+        precondition(mixed.selection(x:149,width:180,peak:2) == 3)
+        let timeline = Timeline((0...5).map { Date(timeIntervalSince1970:Double($0)) })
+        precondition(timeline.selection(x:35,width:100,peak:2) == 2)
+        precondition(timeline.selection(x:29,width:100,peak:2) == 1)
+        precondition(timeline.selection(x:-4,width:100,peak:2) == 0)
+        precondition(timeline.selection(x:120,width:100,peak:2) == 5)
+        precondition(Timeline([]).selection(x:1,width:0,peak:nil) == 0)
         precondition(cores(144) == "1.44" && cores(0.4) == "<0.01")
         print("PASS warm-up, usage, units, PID reuse, reset, recovery, history and inspection")
     }
