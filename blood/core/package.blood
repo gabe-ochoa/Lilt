@@ -15,10 +15,10 @@ Package {
             "lilt_self_pid",
         ]
         macos: Link {
-            c_sources: ["c/Probe.c", "c/Platform.c"]
-            include_dirs: ["c"]
-            c_flags: ["-O2", "-Wall", "-Wextra"]
-            frameworks: ["IOKit", "CoreFoundation"]
+            libs: ["LiltProbe"]
+            lib_dirs: ["lib"]
+            ld_flags: ["-L/usr/lib/swift"]
+            frameworks: ["IOKit", "Foundation"]
         }
     }
 }

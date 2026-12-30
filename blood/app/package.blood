@@ -24,8 +24,9 @@ Package {
             "lilt_format_clock",
         ]
         macos: Link {
-            c_sources: ["c/StatusBar.m"]
-            c_flags: ["-O2", "-fobjc-arc", "-Wall", "-Wextra"]
+            libs: ["LiltShell"]
+            lib_dirs: ["lib"]
+            ld_flags: ["-L/usr/lib/swift"]
             frameworks: ["AppKit", "Foundation", "ServiceManagement"]
         }
     }

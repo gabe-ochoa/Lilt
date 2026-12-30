@@ -48,6 +48,8 @@ Rattle is a strong fit for verified Linux x86-64 systems components, not for an 
 
 ## 3. Methodology & Benchmark Integrity
 
+> **Note:** The numbers in this report were recorded when both apps linked C (`Probe.c`, `Platform.c`) and Objective-C (`StatusBar.m`). That code is now Swift (`Sources/Probe.swift`, `blood/core/native`, `blood/app/native`). Run the benchmarks again before you compare these numbers with the current code.
+
 1. **Both implementations live side-by-side in the same repo** (`Sources/` → `dist/Lilt.app` vs. `blood/` → `dist/LiltBlood.app`) and link the **exact same `Probe.c`** (`clang -O2 -Wall -Wextra`).
 2. **Deterministic fixtures & anti-DCE checksums:**
    - `benchmarks/gen_fixtures.py` generates a fixed 500-line `benchmarks/fixtures/nettop_500.csv` containing commas, dots, quotes, trailing commas, and malformed rows.

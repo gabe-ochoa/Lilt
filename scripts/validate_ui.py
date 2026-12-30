@@ -170,6 +170,12 @@ def count_lit_pixels(buf: bytearray, w: int, h: int, rx: float, ry: float, rw: f
 
 def run_blood_suite() -> bool:
     print("==> [1/3] Running Blood workspace check, unit/GPU/layout tests, and lint...")
+    native = subprocess.run(["make", "-s", "blood-native"], cwd=ROOT, capture_output=True, text=True)
+    if native.returncode != 0:
+        print("FAIL: make blood-native")
+        print(native.stdout)
+        print(native.stderr)
+        return False
     for sub in (["check"], ["test"], ["lint"]):
         cmd = [str(BLOOD_BIN), *sub]
         res = subprocess.run(cmd, cwd=BLOOD_DIR, capture_output=True, text=True)

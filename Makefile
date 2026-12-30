@@ -2,28 +2,26 @@ export MACOSX_DEPLOYMENT_TARGET = 14.0
 BUILD = .build
 APP = dist/Lilt.app
 FLAGS = -target $(shell uname -m)-apple-macos14.0 -swift-version 5 -O -module-cache-path $(BUILD)/cache -import-objc-header Sources/Probe.h -framework IOKit
-CORE = Sources/Model.swift Sources/Traffic.swift $(BUILD)/probe.o
+CORE = Sources/Model.swift Sources/Traffic.swift Sources/Probe.swift
 
 .PHONY: all test unit live verify
 all: $(APP)/Contents/MacOS/Lilt
 
-$(BUILD)/probe.o: Sources/Probe.c Sources/Probe.h
+$(BUILD)/live: Tests/Live.swift $(CORE) Sources/Probe.h
 	mkdir -p $(BUILD)
-	clang -mmacosx-version-min=14.0 -Wall -Wextra -O2 -c $< -o $@
-
-$(BUILD)/live: Tests/Live.swift $(CORE)
-	swiftc $(FLAGS) $^ -o $@
+	swiftc $(FLAGS) $(filter %.swift,$^) -o $@
 
 test: unit live
 
 unit: $(CORE) Tests/Tests.swift
+	mkdir -p $(BUILD)
 	swiftc $(FLAGS) Tests/Tests.swift $(CORE) -o $(BUILD)/tests
 	$(BUILD)/tests
 
 live: $(BUILD)/live
 	$(BUILD)/live
 
-$(APP)/Contents/MacOS/Lilt: Sources/App.swift Sources/Panel.swift $(CORE) Info.plist $(BUILD)/Lilt.icns LICENSE NOTICE Makefile
+$(APP)/Contents/MacOS/Lilt: Sources/App.swift Sources/Panel.swift $(CORE) Sources/Probe.h Info.plist $(BUILD)/Lilt.icns LICENSE NOTICE Makefile
 	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources
 	cp Info.plist $(APP)/Contents/
 	cp $(BUILD)/Lilt.icns LICENSE NOTICE $(APP)/Contents/Resources/
@@ -42,8 +40,9 @@ preview: Tests/Preview.swift Sources/App.swift Sources/Panel.swift $(CORE)
 	codesign -fs - .build/LiltRender.app
 
 .PHONY: idle package preview
-$(BUILD)/idle: $(BUILD)/probe.o Tests/Idle.c
-	clang Tests/Idle.c $< -framework IOKit -framework CoreFoundation -o $(BUILD)/idle
+$(BUILD)/idle: Tests/Idle.swift Sources/Probe.swift Sources/Probe.h
+	mkdir -p $(BUILD)
+	swiftc $(FLAGS) $(filter %.swift,$^) -o $@
 
 idle: $(BUILD)/idle
 	$(BUILD)/idle
@@ -64,6 +63,19 @@ verify: package
 .PHONY: intel
 intel:
 	mkdir -p $(BUILD)
-	clang -target x86_64-apple-macos14.0 -Wall -Wextra -O2 -c Sources/Probe.c -o $(BUILD)/intel.o
-	swiftc -target x86_64-apple-macos14.0 -swift-version 5 -O -module-cache-path $(BUILD)/cache -import-objc-header Sources/Probe.h -framework IOKit Sources/*.swift $(BUILD)/intel.o -o $(BUILD)/Lilt-intel
+	swiftc -target x86_64-apple-macos14.0 -swift-version 5 -O -module-cache-path $(BUILD)/cache -import-objc-header Sources/Probe.h -framework IOKit Sources/*.swift -o $(BUILD)/Lilt-intel
 	lipo $(BUILD)/Lilt-intel -verify_arch x86_64
+
+# Swift code that the Blood packages link as static libraries. Run this before
+# any `blood build` or `blood test`.
+NATIVE = swiftc $(FLAGS) -wmo -parse-as-library -emit-library -static
+.PHONY: blood-native
+blood-native: blood/core/lib/libLiltProbe.a blood/app/lib/libLiltShell.a
+
+blood/core/lib/libLiltProbe.a: Sources/Probe.swift blood/core/native/Platform.swift Sources/Probe.h Makefile
+	mkdir -p $(@D)
+	$(NATIVE) -module-name LiltProbe $(filter %.swift,$^) -o $@
+
+blood/app/lib/libLiltShell.a: blood/app/native/StatusBar.swift Makefile
+	mkdir -p $(@D)
+	$(NATIVE) -module-name LiltShell $(filter %.swift,$^) -o $@

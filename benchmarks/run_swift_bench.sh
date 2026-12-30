@@ -7,8 +7,8 @@ mkdir -p benchmarks/results .build
 
 python3 benchmarks/gen_fixtures.py >/dev/null
 
-# 1. Clean build time (probe.o + Lilt app)
-rm -f .build/probe.o .build/bench_swift .build/tests dist/Lilt.app/Contents/MacOS/Lilt
+# 1. Clean build time (Lilt app)
+rm -f .build/bench_swift .build/tests dist/Lilt.app/Contents/MacOS/Lilt
 t0=$(python3 -c 'import time; print(time.perf_counter())')
 make -s all
 t1=$(python3 -c 'import time; print(time.perf_counter())')
@@ -39,7 +39,7 @@ swiftc -target "${ARCH}-apple-macos14.0" -swift-version 5 -O \
   -module-cache-path .build/cache \
   -import-objc-header Sources/Probe.h \
   -framework IOKit \
-  benchmarks/swift/BenchSwift.swift Sources/Model.swift Sources/Traffic.swift .build/probe.o \
+  benchmarks/swift/BenchSwift.swift Sources/Model.swift Sources/Traffic.swift Sources/Probe.swift \
   -o .build/bench_swift
 
 CORE_BENCH_JSON="$(.build/bench_swift benchmarks/fixtures/nettop_500.csv)"

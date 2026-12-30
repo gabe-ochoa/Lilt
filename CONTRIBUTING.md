@@ -14,11 +14,13 @@ Build on macOS with a recent Swift 6 toolchain. Fork the repository, create a to
 | `make verify` | Package, extract and check the executable, license, notice and signature. |
 | `make preview` | Build the sample-data renderer. Open `.build/LiltRender.app` to write images under `.build`. |
 | `make intel` | Cross-compile the Intel executable. This does not exercise an Intel Mac. |
+| `make blood-native` | Build the Swift libraries that the Blood app links. |
 | `make idle` | With one Lilt running and its panel closed, measure 90 seconds of CPU including exited children. This local check targets less than 1% of a core. |
 
 ## Where changes go
 
-* `Sources/Probe.c` reads Mach, process and I/O Registry counters. Keep ownership of buffers and handles explicit.
+* `Sources/Probe.swift` reads Mach, process and I/O Registry counters for both apps. Keep ownership of buffers and handles explicit. `Sources/Probe.h` holds only the shared struct layouts; keep it in step with `blood/core/src/probe.blood`.
+* `blood/core/native` and `blood/app/native` hold the Swift code that the Blood app links. Run `make blood-native` after changing it, and before `blood build` or `blood test`.
 * `Sources/Traffic.swift` collects network summaries and device counters. Avoid collecting endpoints, file paths or command arguments.
 * `Sources/Model.swift` calculates intervals and retains the corresponding rankings. Exercise missing readings, counter resets and PID reuse when changing collectors.
 * `Sources/App.swift` owns the sampling queue and status item. `Sources/Panel.swift` renders the selected sample.

@@ -1,3 +1,5 @@
+// Shared C struct layouts. Sources/Probe.swift fills them in. The Swift app
+// imports them, and blood/core/src/probe.blood mirrors them with @repr(C).
 #pragma once
 #include <stdint.h>
 
@@ -17,14 +19,7 @@ typedef struct {
     uint64_t incoming, outgoing;
 } LinkStats;
 
-SystemStats systemStats(void);
-int taskStats(TaskStats *rows, int capacity, int *visible);
-int linkStats(LinkStats *rows, int capacity);
-double secondsPerTick(void);
-
 typedef struct {
     uint64_t registryID, readBytes, writeBytes, size;
     char name[64];
 } DeviceStats;
-
-int deviceStats(DeviceStats *rows, int capacity);

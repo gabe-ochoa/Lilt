@@ -12,9 +12,10 @@ cp .build/Lilt.icns LICENSE NOTICE dist/LiltBlood.app/Contents/Resources/
 
 APP_BIN="$ROOT/dist/LiltBlood.app/Contents/MacOS/Lilt"
 
-# 1. Clean build time of FULL LiltBlood.app GUI binary (no obj cache)
-rm -f "$APP_BIN" .build/bench_blood
+# 1. Clean build time of FULL LiltBlood.app GUI binary (no obj cache), including the Swift bridge libraries
+rm -f "$APP_BIN" .build/bench_blood blood/core/lib/libLiltProbe.a blood/app/lib/libLiltShell.a
 t0=$(python3 -c 'import time; print(time.perf_counter())')
+make -s blood-native
 (cd blood && BLOOD_OBJ_CACHE=0 "$BLOOD" build lilt_app.main --opt 3 -o "$APP_BIN")
 codesign --force --sign - --options runtime dist/LiltBlood.app
 codesign --verify --strict dist/LiltBlood.app
