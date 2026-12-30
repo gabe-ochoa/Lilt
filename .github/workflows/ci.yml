@@ -1,4 +1,4 @@
-name: macOS
+name: Queue check
 on: {push: {branches: ["claude/test-*"]}}
 permissions: {contents: read}
 jobs:
