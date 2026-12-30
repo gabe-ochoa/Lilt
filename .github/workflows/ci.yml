@@ -1,5 +1,5 @@
 name: macOS
-# Not on every push to main: in December most of those runs found no free Mac at GitHub, and each one sent a mail.
+# Not on every push to main, because GitHub's Macs were often busy in December and runs were given up after 15 minutes of waiting.
 # A pull request is tested together with main before it goes in. One that GitHub holds back can be tested on a branch claude/test-<number>.
 on:
   pull_request:
