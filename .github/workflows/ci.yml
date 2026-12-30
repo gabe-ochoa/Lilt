@@ -15,9 +15,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
-    name: Build, test and verify
-    runs-on: macos-15
+  intel:
+    name: verify on Intel
+    runs-on: macos-15-intel
     timeout-minutes: 12
     steps:
       - name: Get the code  # with plain git, because this repository allows no actions from elsewhere
@@ -40,9 +40,9 @@ jobs:
       - name: Cross-compile for Intel
         run: make intel
 
-  blood:
-    name: Build and test the Blood version
-    runs-on: macos-15
+  blood26:
+    name: Blood on macOS 26
+    runs-on: macos-26
     timeout-minutes: 20
     steps:
       - name: Get the code  # with plain git, because this repository allows no actions from elsewhere
