@@ -167,7 +167,7 @@ final class Sampler: @unchecked Sendable {
         if let button = status.button {
             button.target = self
             button.action = #selector(toggle)
-            button.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+            button.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
             button.imagePosition = .imageLeading
         }
         popover.delegate = self
@@ -199,7 +199,6 @@ final class Sampler: @unchecked Sendable {
         if m != displayedMetric {
             displayedMetric = m
             displayedValue = ""
-            status.length = m.percent ? 64 : 100
             b.image = NSImage(systemSymbolName: m.icon, accessibilityDescription: m.rawValue)
 
         }
@@ -207,7 +206,11 @@ final class Sampler: @unchecked Sendable {
         if b.toolTip != title { b.toolTip = title }
         guard displayedValue != value else { return }
         displayedValue = value
-        b.title = " " + value
+        // The narrowest widths that show "100%" and "99%" next to either icon.
+        // One digit keeps the two-digit width so that neighbors do not shift at 9-10%.
+        let length: CGFloat = !m.percent ? 100 : value.count > 3 ? 52 : 45
+        if status.length != length { status.length = length }
+        b.title = value
         b.setAccessibilityLabel("Lilt \(m.rawValue) \(value)")
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

@@ -54,7 +54,7 @@ int lilt_statusbar_init(void) {
         if (btn) {
             btn.target = g_target;
             btn.action = @selector(onClick:);
-            btn.font = [NSFont monospacedDigitSystemFontOfSize:12.0 weight:NSFontWeightMedium];
+            btn.font = [NSFont monospacedDigitSystemFontOfSize:11.0 weight:NSFontWeightMedium];
             btn.imagePosition = NSImageLeading;
         }
     }
@@ -94,7 +94,7 @@ void lilt_statusbar_update(const char *icon_name, const char *value_text, const 
         }
         if (![val isEqualToString:g_last_value]) {
             g_last_value = val;
-            btn.title = [@" " stringByAppendingString:val];
+            btn.title = val;
             [btn setAccessibilityLabel:[NSString stringWithFormat:@"%@ %@", tip, val]];
         }
     }

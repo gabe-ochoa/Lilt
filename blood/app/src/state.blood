@@ -154,7 +154,9 @@ pub fn AppState.sync_status_bar(s: AppState) needs { MacShell } {
     } else {
         "Lilt · ${m.title()}"
     }
-    let w = if m.is_percent() { 64.0 } else { 100.0 }
+    // The narrowest widths that show "100%" and "99%" next to either icon.
+    // One digit keeps the two-digit width so that neighbors do not shift at 9-10%.
+    let w = if !m.is_percent() { 100.0 } else if formatted.len() > 3 { 52.0 } else { 45.0 }
     update_statusbar_str(metric_icon(m), formatted, tip, w)
 }
 
